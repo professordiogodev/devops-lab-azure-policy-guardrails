@@ -2,7 +2,7 @@
 
 | | |
 |-|-|
-| **Time** | 90-105 min |
+| **Time** | 75-90 min |
 | **Cost** | free (policies, budgets and locks cost nothing; a test storage account costs cents) |
 | **You need** | An Azure subscription where you can assign policies and create resources, the Azure CLI (`az login` done), Python 3 and a terminal |
 
@@ -10,7 +10,7 @@
 
 1. **Fork** this repository to your own GitHub account (button at the top right).
 2. Clone **your fork** in your Ubuntu environment (WSL on Windows, your OrbStack machine on Mac).
-3. Read the lab below (the same text is in [`LAB.md`](LAB.md)) and follow the mission.
+3. Read the lab below (the same text is in [`LAB.md`](LAB.md)) and follow the mission. A word in angle brackets in a command, like `<handle>` or `<id>`, is a placeholder: replace it, brackets included, with your own value.
 4. Answer the questions in [`SUBMISSION.md`](SUBMISSION.md). Where a question asks for output, paste it in a code block. No screenshots needed.
 5. Commit and push. Open the **Actions** tab of your fork (click *I understand my workflows, go ahead and enable them* the first time). The **Lab check** shows what is still missing.
 6. When the check is green, **submit the URL of your fork** in the course platform.
@@ -22,7 +22,7 @@
 
 ## 🎬 The situation
 
-<p align="center"><img src="assets/gifs/situation.gif" width="300" alt="A spending line approaching a budget limit with an alert"></p>
+<p align="center"><img src="assets/gifs/situation.gif?v=8ad33505" width="300" alt="A spending line approaching a budget limit with an alert"></p>
 
 ```text
 RULEBOOK - Beanie's shared Azure subscription
@@ -50,7 +50,7 @@ Then you play the other side and try to break through them yourself.
 > - Try to create things the rules forbid, and read the errors
 > - Tear down in the right order (the lock first) and prove it
 
-**Time:** 90-105 min | **Cost:** free (a test storage account costs a few cents) | **You need:** an Azure subscription where you can assign policies (Owner or Resource Policy Contributor on the resource group), the Azure CLI (`az login` done), Python 3 and a terminal.
+**Time:** 75-90 min | **Cost:** free (a test storage account costs a few cents) | **You need:** an Azure subscription where you can assign policies (Owner or Resource Policy Contributor on the resource group), the Azure CLI (`az login` done), Python 3 and a terminal.
 
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
 
@@ -68,7 +68,7 @@ az group create -n rg-guardrails -l eastus --tags lab=azure-policy-guardrails
 
 ## Part 1 - Look at what a policy is
 
-<p align="center"><img src="assets/gifs/recon.gif" width="640" alt="Terminal: nothing exists in Azure yet, so the starter verify fails on the missing resource group"></p>
+<p align="center"><img src="assets/gifs/recon.gif?v=fed898c2" width="640" alt="Terminal: nothing exists in Azure yet, so the starter verify fails on the missing resource group"></p>
 
 ```bash
 az policy definition list --query "[?displayName=='Require a tag on resources'].{name:name, effect:policyRule.then.effect, params:parameters}" -o json
@@ -96,6 +96,30 @@ az policy assignment create --help
 az policy assignment list -g rg-guardrails -o table
 ```
 
+<details>
+<summary>Stuck? Show the three assignments</summary>
+
+The definition goes in `--policy` (its name, the GUID), the scope says where it applies, and `--params` is a JSON object where every parameter has a `value`:
+
+```bash
+SUB=$(az account show --query id -o tsv)
+SCOPE=/subscriptions/$SUB/resourceGroups/rg-guardrails
+
+az policy assignment create -n guard-require-owner --display-name "Require an owner tag on every resource" \
+  --policy 871b6d14-10aa-478d-b590-94f262ecfa99 --scope "$SCOPE" --params '{"tagName":{"value":"owner"}}'
+
+az policy assignment create -n guard-locations --display-name "Only eastus" \
+  --policy e56962a6-4747-49cd-b67b-bf8b01975c4c --scope "$SCOPE" --params '{"listOfAllowedLocations":{"value":["eastus"]}}'
+
+az policy assignment create -n guard-vm-skus --display-name "Only small VM sizes" \
+  --policy cccc23c7-8427-4f53-ad12-b6a63eb452b3 --scope "$SCOPE" \
+  --params '{"listOfAllowedSKUs":{"value":["Standard_B1s","Standard_B1ms","Standard_B2s","Standard_D2s_v3"]}}'
+```
+
+You may see `Readonly attribute scope will be ignored`: it is only a warning. These built-in policies already deny: you did not have to choose an effect.
+
+</details>
+
 (Console-first is fine too: Azure portal > Policy > Assignments > Assign policy.) Note that assignments take **minutes** to start enforcing. A policy is not a firewall rule with instant effect: it is evaluated by a service that must first learn about the new assignment.
 
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
@@ -103,6 +127,25 @@ az policy assignment list -g rg-guardrails -o table
 ## Part 3 - The budget
 
 A budget with the amount of 20 US dollars a month on the resource group, with notifications at **80%** and **100%** of actual cost, sent to an e-mail address. Portal: **Cost Management > Budgets > Add**, scope the resource group. From the CLI, budgets are created through the REST API (`az rest --method put` on `.../providers/Microsoft.Consumption/budgets/guard-budget?api-version=2023-05-01`; the body has `category`, `amount`, `timeGrain`, `timePeriod` with a `startDate` on the first of the current month, and a `notifications` map).
+
+<details>
+<summary>Stuck? Show the budget request</summary>
+
+`az rest` sends the JSON itself. Replace the e-mail with yours. The two dates are the first of this month and a year later (the first `END` line is for Linux and WSL, the second for macOS):
+
+```bash
+START=$(date -u +%Y-%m-01T00:00:00Z)
+END=$(date -u -d "+1 year" +%Y-%m-01T00:00:00Z)          # Linux, WSL
+# END=$(date -u -v+1y +%Y-%m-01T00:00:00Z)               # macOS
+
+BODY=$(printf '{"properties":{"category":"Cost","amount":20,"timeGrain":"Monthly","timePeriod":{"startDate":"%s","endDate":"%s"},"notifications":{"Actual_GreaterThan_80_Percent":{"enabled":true,"operator":"GreaterThan","threshold":80,"thresholdType":"Actual","contactEmails":["you@example.com"]},"Actual_GreaterThan_100_Percent":{"enabled":true,"operator":"GreaterThan","threshold":100,"thresholdType":"Actual","contactEmails":["you@example.com"]}}}}' "$START" "$END")
+
+az rest --method put --url "$SCOPE/providers/Microsoft.Consumption/budgets/guard-budget?api-version=2023-05-01" --body "$BODY"
+```
+
+Building the body with `printf` into a variable avoids quoting trouble. The names of the two notifications are free text; the numbers inside them are what counts.
+
+</details>
 
 > [!NOTE]
 > **Think** A budget does not stop anything. At 100% it sends an e-mail. Which of the following would actually stop a runaway cost: an action group that deallocates machines, a policy that denies big sizes, a lower subscription quota? Which one is the policy you just assigned?
@@ -143,7 +186,7 @@ The first two fail with `RequestDisallowedByPolicy`, and the error names the pol
 
 ## Part 6 - Prove it
 
-<p align="center"><img src="assets/gifs/verify.gif" width="640" alt="Terminal: the checker passes 15 of 15 after the policies deny an untagged account and a westeurope account, and the lock refuses a delete"></p>
+<p align="center"><img src="assets/gifs/verify.gif?v=6c0ded6f" width="640" alt="Terminal: the checker passes 15 of 15 after the policies deny an untagged account and a westeurope account, and the lock refuses a delete"></p>
 
 ```bash
 ./verify.sh
@@ -166,7 +209,7 @@ It reads your assignments (scope, definition, parameters, effect), your budget (
 <!-- teardown:start (generated by labs.py, do not edit) -->
 ## Tear down (mandatory)
 
-<p align="center"><img src="assets/gifs/teardown.gif" width="640" alt="Terminal: teardown removes the policy assignments, budget and resource group, then verify-teardown prints TEARDOWN VERIFIED 3 of 3"></p>
+<p align="center"><img src="assets/gifs/teardown.gif?v=efe9e18f" width="640" alt="Terminal: teardown removes the policy assignments, budget and resource group, then verify-teardown prints TEARDOWN VERIFIED 3 of 3"></p>
 
 Resources left behind cost money, keep doors open and pollute the next lab. Removing what you created is part of the job, so it is part of the submission: **you must prove it is gone**.
 

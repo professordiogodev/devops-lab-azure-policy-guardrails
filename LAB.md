@@ -27,7 +27,7 @@ Then you play the other side and try to break through them yourself.
 > - Try to create things the rules forbid, and read the errors
 > - Tear down in the right order (the lock first) and prove it
 
-**Time:** 90-105 min | **Cost:** free (a test storage account costs a few cents) | **You need:** an Azure subscription where you can assign policies (Owner or Resource Policy Contributor on the resource group), the Azure CLI (`az login` done), Python 3 and a terminal.
+**Time:** 75-90 min | **Cost:** free (a test storage account costs a few cents) | **You need:** an Azure subscription where you can assign policies (Owner or Resource Policy Contributor on the resource group), the Azure CLI (`az login` done), Python 3 and a terminal.
 
 ---
 
@@ -70,6 +70,30 @@ az policy assignment create --help
 az policy assignment list -g rg-guardrails -o table
 ```
 
+<details>
+<summary>Stuck? Show the three assignments</summary>
+
+The definition goes in `--policy` (its name, the GUID), the scope says where it applies, and `--params` is a JSON object where every parameter has a `value`:
+
+```bash
+SUB=$(az account show --query id -o tsv)
+SCOPE=/subscriptions/$SUB/resourceGroups/rg-guardrails
+
+az policy assignment create -n guard-require-owner --display-name "Require an owner tag on every resource" \
+  --policy 871b6d14-10aa-478d-b590-94f262ecfa99 --scope "$SCOPE" --params '{"tagName":{"value":"owner"}}'
+
+az policy assignment create -n guard-locations --display-name "Only eastus" \
+  --policy e56962a6-4747-49cd-b67b-bf8b01975c4c --scope "$SCOPE" --params '{"listOfAllowedLocations":{"value":["eastus"]}}'
+
+az policy assignment create -n guard-vm-skus --display-name "Only small VM sizes" \
+  --policy cccc23c7-8427-4f53-ad12-b6a63eb452b3 --scope "$SCOPE" \
+  --params '{"listOfAllowedSKUs":{"value":["Standard_B1s","Standard_B1ms","Standard_B2s","Standard_D2s_v3"]}}'
+```
+
+You may see `Readonly attribute scope will be ignored`: it is only a warning. These built-in policies already deny: you did not have to choose an effect.
+
+</details>
+
 (Console-first is fine too: Azure portal > Policy > Assignments > Assign policy.) Note that assignments take **minutes** to start enforcing. A policy is not a firewall rule with instant effect: it is evaluated by a service that must first learn about the new assignment.
 
 ---
@@ -77,6 +101,25 @@ az policy assignment list -g rg-guardrails -o table
 ## Part 3 - The budget
 
 A budget with the amount of 20 US dollars a month on the resource group, with notifications at **80%** and **100%** of actual cost, sent to an e-mail address. Portal: **Cost Management > Budgets > Add**, scope the resource group. From the CLI, budgets are created through the REST API (`az rest --method put` on `.../providers/Microsoft.Consumption/budgets/guard-budget?api-version=2023-05-01`; the body has `category`, `amount`, `timeGrain`, `timePeriod` with a `startDate` on the first of the current month, and a `notifications` map).
+
+<details>
+<summary>Stuck? Show the budget request</summary>
+
+`az rest` sends the JSON itself. Replace the e-mail with yours. The two dates are the first of this month and a year later (the first `END` line is for Linux and WSL, the second for macOS):
+
+```bash
+START=$(date -u +%Y-%m-01T00:00:00Z)
+END=$(date -u -d "+1 year" +%Y-%m-01T00:00:00Z)          # Linux, WSL
+# END=$(date -u -v+1y +%Y-%m-01T00:00:00Z)               # macOS
+
+BODY=$(printf '{"properties":{"category":"Cost","amount":20,"timeGrain":"Monthly","timePeriod":{"startDate":"%s","endDate":"%s"},"notifications":{"Actual_GreaterThan_80_Percent":{"enabled":true,"operator":"GreaterThan","threshold":80,"thresholdType":"Actual","contactEmails":["you@example.com"]},"Actual_GreaterThan_100_Percent":{"enabled":true,"operator":"GreaterThan","threshold":100,"thresholdType":"Actual","contactEmails":["you@example.com"]}}}}' "$START" "$END")
+
+az rest --method put --url "$SCOPE/providers/Microsoft.Consumption/budgets/guard-budget?api-version=2023-05-01" --body "$BODY"
+```
+
+Building the body with `printf` into a variable avoids quoting trouble. The names of the two notifications are free text; the numbers inside them are what counts.
+
+</details>
 
 > **Think** A budget does not stop anything. At 100% it sends an e-mail. Which of the following would actually stop a runaway cost: an action group that deallocates machines, a policy that denies big sizes, a lower subscription quota? Which one is the policy you just assigned?
 
