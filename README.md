@@ -56,7 +56,7 @@ Then you play the other side and try to break through them yourself.
 
 ## Part 0 - Prepare
 
-Fork this repository, clone your fork and run `./setup.sh`. It checks your login and prints the names to use. Then create the resource group:
+Fork this repository, clone your fork and run `./setup.sh` (without `sudo`). It checks your login and prints the names to use. Then create the resource group:
 
 ```bash
 az group create -n rg-guardrails -l eastus --tags lab=azure-policy-guardrails
