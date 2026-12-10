@@ -6,6 +6,9 @@
 | **Cost** | free (policies, budgets and locks cost nothing; a test storage account costs cents) |
 | **You need** | An Azure subscription where you can assign policies and create resources, the Azure CLI (`az login` done), Python 3 and a terminal |
 
+> [!TIP]
+> **Read this the day before:** [`before.pdf`](before.pdf) is one page with the problem, the steps, the key ideas and the traps of this lab. It takes five minutes.
+
 ## How this lab works
 
 1. **Fork** this repository to your own GitHub account (button at the top right).
@@ -22,7 +25,7 @@
 
 ## 🎬 The situation
 
-<p align="center"><img src="assets/gifs/situation.gif?v=8ad33505" width="300" alt="A spending line approaching a budget limit with an alert"></p>
+<p align="center"><img src="assets/gifs/situation.gif?v=6e367352" width="300" alt="A spending line approaching a budget limit with an alert"></p>
 
 ```text
 RULEBOOK - Beanie's shared Azure subscription
